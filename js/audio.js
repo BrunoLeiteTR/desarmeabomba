@@ -51,16 +51,17 @@
 
   function hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
 
+  // Trilhas da partida: tom = nota mais grave; graus = acorde de cada um dos 8 compassos.
   var TEMAS = {
     menu: { bpm: 84, ganho: 0.21, acordes: [[52, 55, 59, 64], [48, 52, 55, 60], [45, 48, 52, 57], [47, 51, 54, 59]], baixo: [40, 36, 33, 35] },
-    insegura: { bpm: 88, ganho: 0.3, acordes: [[57, 60, 64, 69], [53, 57, 60, 65], [48, 52, 55, 60], [55, 59, 62, 67]], baixo: [45, 41, 36, 43] },
-    comparador: { bpm: 106, ganho: 0.32, acordes: [[50, 53, 57, 62], [46, 50, 53, 58], [48, 52, 55, 60], [45, 49, 52, 57]], baixo: [38, 34, 36, 33] },
-    apressada: { bpm: 146, ganho: 0.3, acordes: [[52, 55, 59, 64], [48, 52, 55, 60], [50, 54, 57, 62], [47, 51, 54, 59]], baixo: [40, 36, 38, 35] },
-    curioso: { bpm: 118, ganho: 0.3, acordes: [[55, 59, 62, 67], [52, 55, 59, 64], [48, 52, 55, 60], [50, 54, 57, 62]], baixo: [43, 40, 36, 38] },
-    relampago: { bpm: 168, ganho: 0.3, acordes: [[57, 60, 64, 69], [53, 57, 60, 65], [55, 59, 62, 67], [52, 56, 59, 64]], baixo: [45, 41, 43, 40] },
-    duvida: { bpm: 92, ganho: 0.32, acordes: [[57, 60, 64, 69], [58, 62, 65, 70], [57, 60, 64, 69], [56, 59, 64, 68]], baixo: [45, 46, 45, 44] },
-    crise: { bpm: 132, ganho: 0.32, acordes: [[45, 48, 52, 57], [46, 49, 53, 58], [45, 48, 52, 57], [44, 47, 52, 56]], baixo: [33, 34, 33, 32] }
+    folha: { acao: true, bpm: 132, ganho: 0.54, tom: 40, graus: [0, 0, 1, 0, 0, 3, 1, -5], frase: [2, 1, 0, 1, 2, 3] },
+    fiscal: { acao: true, bpm: 136, ganho: 0.54, tom: 42, graus: [0, 0, -4, -2, 0, 0, -4, -1], frase: [0, 1, 2, 3, 2, 1] },
+    contabil: { acao: true, bpm: 128, ganho: 0.54, tom: 38, graus: [0, 0, 0, 1, -4, -4, -2, -1], frase: [3, 2, 1, 2, 0, 1] },
+    geral: { acao: true, bpm: 140, ganho: 0.54, tom: 41, graus: [0, 1, 0, -1, 0, 3, 1, -5], frase: [2, 3, 1, 2, 0, 2] }
   };
+  ["folha", "fiscal", "contabil", "geral"].forEach(function (a) {
+    TEMAS[a + "-especialista"] = Object.assign({}, TEMAS[a], { bpm: TEMAS[a].bpm + 20 });
+  });
 
   var ruidoBuf = new WeakMap();
   function bufferRuido(c) {
@@ -157,27 +158,9 @@
     s.stop(t + dur + 0.02);
   }
 
-  function sirene(c, bus, t, dur, vol) {
-    var o = c.createOscillator();
-    var f = c.createBiquadFilter();
-    var g = c.createGain();
-    o.type = "sawtooth";
-    o.frequency.setValueAtTime(520, t);
-    o.frequency.linearRampToValueAtTime(860, t + dur * 0.5);
-    o.frequency.linearRampToValueAtTime(520, t + dur);
-    f.type = "lowpass";
-    f.frequency.value = 1800;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.05);
-    g.gain.setValueAtTime(vol, t + dur - 0.08);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(f); f.connect(g); g.connect(bus);
-    o.start(t); o.stop(t + dur + 0.02);
-  }
-
   var eco = null;
   function ecoDe(c, destino) {
-    if (!eco) {
+    if (!eco || eco.context !== c) {
       eco = c.createConvolver();
       eco.buffer = impulso(c);
       var g = c.createGain();
@@ -192,7 +175,7 @@
     var entrada = c.createGain();
     var filtro = c.createBiquadFilter();
     filtro.type = "lowpass";
-    filtro.frequency.value = 5200;
+    filtro.frequency.value = TEMAS[tema].acao ? FILTRO[0] : 5200;
     var master = c.createGain();
     var atraso = c.createDelay(1.5);
     atraso.delayTime.value = (60 / TEMAS[tema].bpm) * 0.75;
@@ -213,97 +196,69 @@
   }
 
   function agendarPasso(c, bus, tema, passo, t, dp) {
-    var T = TEMAS[tema];
-    var G = T.ganho;
-    var s = passo % 16;
-    var compasso = Math.floor(passo / 16) % 4;
-    var acorde = T.acordes[compasso];
-    var raiz = T.baixo[compasso];
-    var b = bus.entrada;
-    var barra = dp * 16;
-
-    if (tema === "menu") {
-      if (s === 0) {
-        [0, 1, 2].forEach(function (k) { sinte(c, b, hz(acorde[k] + 12), t, barra * 1.02, 0.05 * G, { f0: 700, f1: 1500, fdur: 1, q: 1, atk: 0.9, rel: 0.8, sustenta: true, det: 9 }); });
-        sinte(c, b, hz(raiz), t, barra, 0.17 * G, { f0: 260, f1: 200, q: 1, atk: 0.05, rel: 0.6, sustenta: true, det: 5 });
-        bumbo(c, b, t, 0.16 * G);
-      }
-      if (s % 2 === 0) {
-        var idx = [0, 1, 2, 3, 2, 1, 3, 2][s / 2];
-        sinte(c, b, hz(acorde[idx] + 12), t, dp * 3.2, (s % 8 === 0 ? 0.095 : 0.07) * G, { f0: 2600, f1: 520, fdur: 0.7, q: 5, det: 7 });
-      }
-    } else if (tema === "insegura") {
-      if (s === 0) {
-        [0, 1, 2].forEach(function (k) { sinte(c, b, hz(acorde[k] + 12), t, barra * 1.02, 0.045 * G, { f0: 600, f1: 1300, fdur: 1, q: 1, atk: 0.8, rel: 0.8, sustenta: true, det: 7 }); });
-        sinte(c, b, hz(raiz), t, barra, 0.2 * G, { tipo: "triangle", f0: 420, f1: 300, q: 1, atk: 0.04, rel: 0.6, sustenta: true, det: 3 });
-        bumbo(c, b, t, 0.22 * G);
-      }
-      if (s === 10) bumbo(c, b, t, 0.14 * G);
-      if (s % 2 === 0) {
-        var i2 = [0, 2, 1, 3, 2, 1, 3, 2][s / 2];
-        sinte(c, b, hz(acorde[i2] + 12), t, dp * 3, 0.07 * G, { tipo: "triangle", f0: 1900, f1: 500, fdur: 0.7, q: 2, det: 5 });
-      }
-      if (s === 4 || s === 12) ruido(c, b, t, 0.08, 0.08 * G, "bandpass", 1300);
-      if (s % 4 === 2) ruido(c, b, t, 0.03, 0.02 * G, "highpass", 8000);
-      if (compasso % 2 === 1 && s === 8) nota(c, b, "sine", hz(acorde[3] + 24), t, dp * 6, 0.04 * G);
-    } else if (tema === "comparador") {
-      if (s === 0) [0, 1, 2].forEach(function (k) { sinte(c, b, hz(acorde[k] + 12), t, barra * 1.02, 0.03 * G, { f0: 900, f1: 1700, fdur: 1, q: 1, atk: 0.12, rel: 0.4, sustenta: true, det: 10 }); });
-      if ([0, 3, 6, 8, 11, 14].indexOf(s) >= 0) sinte(c, b, hz(raiz + (s === 6 || s === 14 ? 12 : 0)), t, dp * 1.6, 0.24 * G, { f0: 620, f1: 160, fdur: 0.6, q: 7, atk: 0.004, det: 4 });
-      var chamada = compasso % 2 === 0 ? { 0: 3, 2: 2, 4: 1, 6: 2, 10: 0 } : { 0: 0, 3: 1, 6: 2, 8: 1 };
-      if (chamada[s] !== undefined) sinte(c, b, hz(acorde[chamada[s]] + (compasso % 2 === 0 ? 24 : 12)), t, dp * 1.8, 0.06 * G, { tipo: "square", f0: 2600, f1: 900, fdur: 0.6, q: 3, det: 6 });
-      if (s % 4 === 0) bumbo(c, b, t, (s % 8 === 0 ? 0.34 : 0.26) * G);
-      if (s === 4 || s === 12) { ruido(c, b, t, 0.18, 0.16 * G, "bandpass", 1800); nota(c, b, "triangle", 190, t, 0.12, 0.09 * G); }
-      if (s % 2 === 0) ruido(c, b, t, 0.04, 0.03 * G, "highpass", 8000);
-    } else if (tema === "apressada") {
-      sinte(c, b, hz(raiz + (s % 4 === 2 ? 12 : 0)), t, dp * 0.9, 0.17 * G, { f0: 900, f1: 200, fdur: 0.6, q: 6, atk: 0.003, det: 3 });
-      sinte(c, b, hz(acorde[s % 4] + (s >= 8 ? 24 : 12)), t, dp * 0.9, 0.04 * G, { f0: 3500, f1: 800, fdur: 0.5, q: 4, det: 6 });
-      if (s === 0) [0, 1, 2].forEach(function (k) { sinte(c, b, hz(acorde[k] + 12), t, barra * 1.02, 0.025 * G, { f0: 900, f1: 1600, fdur: 1, q: 1, atk: 0.1, rel: 0.3, sustenta: true, det: 9 }); });
-      if (s % 4 === 0) bumbo(c, b, t, 0.32 * G);
-      if (s === 4 || s === 12) ruido(c, b, t, 0.14, 0.14 * G, "bandpass", 1900);
-      ruido(c, b, t, 0.025, (s % 2 ? 0.015 : 0.03) * G, "highpass", 8500);
-      if (s % 4 === 0) nota(c, b, "square", s % 8 === 0 ? 2600 : 2000, t, 0.014, 0.025 * G);
-    } else if (tema === "curioso") {
-      if ([0, 6, 8, 14].indexOf(s) >= 0) sinte(c, b, hz(raiz + (s === 6 || s === 14 ? 12 : 0)), t, dp * 1.4, 0.22 * G, { tipo: "square", f0: 700, f1: 180, fdur: 0.5, q: 5, atk: 0.003, det: 3 });
-      var mel = compasso % 2 === 0 ? { 0: 0, 2: 2, 3: 1, 5: 3, 8: 2, 10: 1, 11: 2, 13: 0 } : { 0: 3, 2: 2, 4: 1, 7: 2, 8: 0, 12: 1, 14: 2 };
-      if (mel[s] !== undefined) sinte(c, b, hz(acorde[mel[s]] + 12), t, dp * 1.1, 0.075 * G, { tipo: "square", f0: 3200, f1: 900, fdur: 0.4, q: 3, det: 4 });
-      if (s === 0) [0, 1, 2].forEach(function (k) { sinte(c, b, hz(acorde[k] + 12), t, barra * 1.02, 0.022 * G, { f0: 800, f1: 1500, fdur: 1, q: 1, atk: 0.2, rel: 0.4, sustenta: true, det: 8 }); });
-      if (s % 8 === 0) bumbo(c, b, t, 0.3 * G);
-      if (s === 4 || s === 12) ruido(c, b, t, 0.1, 0.13 * G, "bandpass", 2200);
-      if (s === 2 || s === 10 || s === 15) nota(c, b, "triangle", s === 15 ? 1760 : 1320, t, 0.05, 0.05 * G);
-      if (s % 2 === 0) ruido(c, b, t, 0.03, 0.02 * G, "highpass", 8000);
-    } else if (tema === "relampago") {
-      sinte(c, b, hz(raiz + (s % 2 === 1 ? 12 : 0)), t, dp * 0.8, 0.16 * G, { f0: 1100, f1: 220, fdur: 0.5, q: 7, atk: 0.002, det: 3 });
-      var arp = [0, 1, 2, 3, 2, 1, 2, 3][s % 8];
-      sinte(c, b, hz(acorde[arp] + (s >= 8 ? 24 : 12)), t, dp * 0.85, 0.055 * G, { tipo: "square", f0: 4200, f1: 1200, fdur: 0.4, q: 4, det: 5 });
-      if (s % 4 === 0) bumbo(c, b, t, 0.36 * G);
-      if (s === 4 || s === 12) ruido(c, b, t, 0.12, 0.16 * G, "bandpass", 2000);
-      ruido(c, b, t, 0.02, (s % 2 ? 0.02 : 0.035) * G, "highpass", 9000);
-      if (s === 0 && compasso === 3) deslizar(300, 1800, 0, 0.4, "sawtooth", 0.012);
-    } else if (tema === "duvida") {
-      if (s === 0) {
-        [0, 1, 2].forEach(function (k) { sinte(c, b, hz(acorde[k]), t, barra * 1.02, 0.04 * G, { f0: 500, f1: 900, fdur: 1, q: 1, atk: 0.6, rel: 0.7, sustenta: true, det: 12 }); });
-        sinte(c, b, hz(raiz - 12), t, barra, 0.2 * G, { tipo: "triangle", f0: 300, f1: 220, q: 1, atk: 0.05, rel: 0.5, sustenta: true, det: 2 });
-      }
-      if ([0, 3, 6, 8, 11].indexOf(s) >= 0) sinte(c, b, hz(acorde[[0, 2, 1, 3, 2][[0, 3, 6, 8, 11].indexOf(s)]] + 12), t, dp * 1.6, 0.07 * G, { tipo: "triangle", f0: 2400, f1: 600, fdur: 0.4, q: 3, det: 3 });
-      if (s % 4 === 0) nota(c, b, "square", s % 8 === 0 ? 1900 : 1500, t, 0.012, 0.03 * G);
-      if (s === 8) bumbo(c, b, t, 0.18 * G);
-      if (s === 14 && compasso % 2 === 1) { nota(c, b, "sine", hz(acorde[3] + 24), t, dp * 2, 0.05 * G); nota(c, b, "sine", hz(acorde[3] + 26), t + dp * 1.5, dp * 3, 0.05 * G); }
-    } else if (tema === "crise") {
-      if (s % 2 === 0) sinte(c, b, hz(raiz + (s % 8 === 6 ? 12 : 0)), t, dp * 1.5, 0.24 * G, { f0: 520, f1: 140, fdur: 0.6, q: 8, atk: 0.003, det: 5 });
-      if (s === 0) [0, 1, 2].forEach(function (k) { sinte(c, b, hz(acorde[k] + 12), t, barra * 1.02, 0.035 * G, { f0: 700, f1: 2000, fdur: 1, q: 2, atk: 0.3, rel: 0.4, sustenta: true, det: 14 }); });
-      if (s % 4 === 0) bumbo(c, b, t, 0.4 * G);
-      if (s === 4 || s === 12) ruido(c, b, t, 0.2, 0.2 * G, "bandpass", 1500);
-      if (s % 2 === 1) ruido(c, b, t, 0.03, 0.03 * G, "highpass", 7000);
-      if (s === 0 || s === 8) nota(c, b, "square", hz(acorde[3] + 24), t, dp * 2, 0.04 * G);
-    }
-
-    if (M.crise && s % 8 === 0) sirene(c, b, t, dp * 7, 0.05 * G);
+    if (TEMAS[tema].acao) acao(c, bus.entrada, TEMAS[tema], passo, t, dp);
+    else calma(c, bus.entrada, TEMAS[tema], passo, t, dp);
   }
 
-  var M = { tema: null, pedido: null, bus: null, passo: 0, proximo: 0, timer: null, crise: false, humor: 1, volume: 0.4 };
+  function calma(c, b, T, passo, t, dp) {
+    var G = T.ganho, s = passo % 16, barra = dp * 16;
+    var compasso = Math.floor(passo / 16) % 4, acorde = T.acordes[compasso];
+    if (s === 0) {
+      [0, 1, 2].forEach(function (k) { sinte(c, b, hz(acorde[k] + 12), t, barra * 1.02, 0.05 * G, { f0: 700, f1: 1500, fdur: 1, q: 1, atk: 0.9, rel: 0.8, sustenta: true, det: 9 }); });
+      sinte(c, b, hz(T.baixo[compasso]), t, barra, 0.17 * G, { f0: 260, f1: 200, q: 1, atk: 0.05, rel: 0.6, sustenta: true, det: 5 });
+      bumbo(c, b, t, 0.16 * G);
+    }
+    if (s % 2 === 0) {
+      var idx = [0, 1, 2, 3, 2, 1, 3, 2][s / 2];
+      sinte(c, b, hz(acorde[idx] + 12), t, dp * 3.2, (s % 8 === 0 ? 0.095 : 0.07) * G, { f0: 2600, f1: 520, fdur: 0.7, q: 5, det: 7 });
+    }
+  }
+
+  // Níveis: 0 lendo a explicação · 1 em jogo · 2 metade do tempo ou já errou · 3 últimos segundos.
+  var FILTRO = [1300, 4600, 6200, 8500];
+  var GRAVE = [0, 0, 12, 0, 0, 12, 0, 0, 12, 0, 0, 12, 0, 0, 12, 10];
+  var GOLPES = [0, 3, 6, 10];
+  var RITMO = [0, 3, 6, 8, 11, 14];
+  function acao(c, b, T, passo, t, dp) {
+    var G = T.ganho, s = passo % 16, bar = Math.floor(passo / 16) % 8, volta = Math.floor(passo / 128) % 2, barra = dp * 16;
+    if (s % 4 === 0) M.nivel = M.alvo;
+    if (s === 0) M.sobe = M.nivel === 3 ? 2 : 0;
+    if (M.nivel === 3) G *= 1.15;
+    var L = M.nivel, grau = T.graus[bar], r = T.tom + grau + M.sobe;
+    var ac = grau === 0 ? [0, 3, 7, 12] : grau === -1 ? [0, 3, 6, 12] : [0, 4, 7, 12];
+
+    if (L === 0) {
+      if (s % 2 === 0) sinte(c, b, hz(r), t, dp * 1.5, (s % 8 === 0 ? 0.2 : 0.13) * G, { f0: 420, f1: 130, fdur: 0.6, q: 4, atk: 0.004, det: 4 });
+      if (s === 0 || s === 3) bumbo(c, b, t, (s ? 0.2 : 0.3) * G);
+      if (s === 0) [0, 1, 2].forEach(function (k) { sinte(c, b, hz(r + 12 + ac[k]), t, barra, 0.028 * G, { f0: 500, f1: 1000, fdur: 1, q: 1, atk: 0.3, rel: 0.4, sustenta: true, det: 10 }); });
+      if (s % 4 === 0) ruido(c, b, t, 0.03, 0.03 * G, "highpass", 7000);
+      return;
+    }
+
+    var forte = s % 8 === 0 || GOLPES.indexOf(s) >= 0;
+    sinte(c, b, hz(r + GRAVE[s]), t, dp * 0.92, (forte ? 0.25 : 0.17) * G, { f0: forte ? 1300 : 800, f1: 170, fdur: 0.6, q: 7, atk: 0.003, det: 5 });
+
+    if (s % 4 === 0) bumbo(c, b, t, 0.46 * G);
+    if (L >= 2 && (s === 7 || s === 14)) bumbo(c, b, t, 0.3 * G);
+    if (s === 4 || s === 12) { ruido(c, b, t, 0.16, 0.24 * G, "bandpass", 1900); nota(c, b, "triangle", 200, t, 0.11, 0.13 * G); }
+    if (bar === 7 && s >= (L >= 2 ? 8 : 12)) ruido(c, b, t, 0.09, (0.08 + (s - 8) * 0.018) * G, "bandpass", 1500 + s * 70);
+    if (L >= 2 || s % 2 === 0) ruido(c, b, t, s % 4 === 2 ? 0.06 : 0.025, (s % 4 === 2 ? 0.075 : 0.04) * G, "highpass", 8000);
+
+    if (GOLPES.indexOf(s) >= 0 && (L >= 2 || bar % 2 === 0)) [0, 1, 2].forEach(function (k) { sinte(c, b, hz(r + 12 + ac[k]), t, dp * 1.7, 0.062 * G, { f0: 3200, f1: 600, fdur: 0.5, q: 2, atk: 0.004, det: 12 }); });
+
+    if (L >= 2 || bar >= 4) sinte(c, b, hz(r + 24 + ac[[0, 1, 2, 1, 3, 1, 2, 1][s % 8]]), t, dp * 0.85, 0.045 * G, { tipo: "square", f0: 3400, f1: 900, fdur: 0.5, q: 4, det: 5 });
+
+    var n = RITMO.indexOf(s);
+    if (n >= 0 && (volta === 1 || L >= 2) && bar % 4 !== 3) sinte(c, b, hz(r + 24 + ac[T.frase[bar % 2 ? 5 - n : n]]), t, dp * (n === 5 ? 1.8 : 2.4), 0.085 * G, { f0: 4200, f1: 1300, fdur: 0.7, q: 2, atk: 0.006, det: 9 });
+
+    if (L === 3 && s % 2 === 0) nota(c, b, "square", hz(T.tom + M.sobe + 36 + (s % 4 ? 1 : 0)), t, dp * 1.6, 0.04 * G);
+  }
+
+  var M = { tema: null, pedido: null, bus: null, passo: 0, proximo: 0, timer: null, volume: 0.4, alvo: 0, nivel: 0, sobe: 0, vel: 1 };
 
   function duracaoPasso(tema) {
-    var bpm = TEMAS[tema].bpm * (M.crise ? 1.08 : 1);
+    var T = TEMAS[tema], bpm = T.bpm;
+    if (T.acao) bpm *= (1 + (M.vel - 1) * 0.16) * (M.nivel === 3 ? 1.08 : 1);
     return 60 / bpm / 4;
   }
 
@@ -318,9 +273,8 @@
   }
 
   function aplicarFiltro() {
-    if (!M.bus || !ctx) return;
-    var alvo = M.crise ? 2400 : 1100 + M.humor * 4300;
-    M.bus.filtro.frequency.setTargetAtTime(alvo, ctx.currentTime, 0.5);
+    if (!M.bus || !ctx || !TEMAS[M.tema].acao) return;
+    M.bus.filtro.frequency.setTargetAtTime(FILTRO[M.alvo], ctx.currentTime, 0.18);
   }
 
   function pararMusica() {
@@ -346,6 +300,8 @@
     M.bus.gain.gain.linearRampToValueAtTime(M.volume, c.currentTime + 0.8);
     M.tema = tema;
     M.passo = 0;
+    M.nivel = 0;
+    M.sobe = 0;
     M.proximo = c.currentTime + 0.06;
     M.timer = setInterval(tique, 40);
     aplicarFiltro();
@@ -422,8 +378,12 @@
       return musicaLigada;
     },
     tema: function (nome) { M.pedido = nome; aplicarTema(); },
-    crise: function (sim) { M.crise = !!sim; aplicarFiltro(); },
-    humor: function (h) { M.humor = Math.max(0, Math.min(1, h)); aplicarFiltro(); },
+    tensao: function (nivel, vel) {
+      M.vel = vel || 1;
+      if (nivel === M.alvo) return;
+      M.alvo = nivel;
+      aplicarFiltro();
+    },
     ambiente: function (sim) { amb.ligado = !!sim; if (sim) ligarAmbiente(); else desligarAmbiente(); },
     voz: function (perfil) {
       var v = VOZES[perfil] || VOZES.tecnico;

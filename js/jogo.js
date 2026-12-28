@@ -159,7 +159,7 @@
     trocar("jogo", '<header class="hud"><button id="g-pausa" class="ic largo" type="button" aria-label="Pausa">❚❚<span class="pl"> PAUSA</span></button><div class="ht"><b>' + esc(b.nome) + "</b><small>" + esc(b.cliente) + " · " + m.nome + '</small></div><div class="placar"><span id="g-combo"></span><span id="g-pts">0</span></div><div class="hb">' + botoesSom() + "</div></header>" +
       '<section id="bomba"><div id="visor"><div id="leds"><span>ETAPAS</span></div><div id="relogio"></div><div id="falhas"><span>' + (m.erros === 1 ? "SEM ERRO" : "ERROS") + '</span></div></div><div id="modulo"></div></section>', b.area);
     E.modo = "jogo"; E.tec = "parado"; E.cli = "nervoso"; E.cliente = clienteDe(b); E.falhas = 0; E.maxFalhas = m.erros; E.leds = J.fila.map(function () { return ""; }); E.relogio = relogio(J.resta);
-    clicar("#g-pausa", pausar); S.tema({ folha: "comparador", fiscal: "curioso", contabil: "insegura", geral: "apressada" }[b.area]); if (modo === "especialista") S.tema("relampago");
+    clicar("#g-pausa", pausar); S.tensao(0, 1); S.tema(b.area + (modo === "especialista" ? "-especialista" : ""));
     $("#modulo").innerHTML = '<div class="armando"><b>BOMBA ARMADA</b><span id="cont">3</span></div>'; falar("inicio");
     var partida = J, k = 3; S.bipe(true);
     (function conta() { setTimeout(function () { if (J !== partida) return; if (J.pausa) return conta(); if (--k) { $("#cont").textContent = k; S.bipe(true); conta(); } else { S.iniciar(); proximo(); } }, 650); })();
@@ -344,7 +344,11 @@
     if (J.resta <= 0) { J.resta = 0; detonar("tempo"); return; }
     E.relogio = relogio(J.resta);
   }
-  function andar() { var agora = performance.now(), dt = Math.min(1, (agora - ult) / 1000); ult = agora; passo(dt); C.quadro(Math.min(0.1, dt)); }
+  function tensao() {
+    if (tela !== "jogo" || !J || J.fim) return;
+    S.tensao(J.pausa || J.parado ? 0 : J.resta <= 30 ? 3 : J.erros || J.resta <= J.m.tempo / 2 ? 2 : 1, J.vel);
+  }
+  function andar() { var agora = performance.now(), dt = Math.min(1, (agora - ult) / 1000); ult = agora; passo(dt); tensao(); C.quadro(Math.min(0.1, dt)); }
   function laco() { andar(); requestAnimationFrame(laco); }
   setInterval(function () { if (!document.hidden && performance.now() - ult > 180) andar(); }, 100);
 
