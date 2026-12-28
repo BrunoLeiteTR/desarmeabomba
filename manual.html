@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manual do Esquadrão · Desarme a Bomba</title>
+  <link rel="stylesheet" href="css/bomba.css">
+  <style>
+    html, body { height: auto; overflow: auto; background: #0d0a30; }
+    .man { width: min(960px, 100% - 32px); margin: 0 auto; padding: 24px 0 60px; }
+    .man h1 { font-size: 22px; color: var(--amarelo); text-align: center; }
+    .man > p { text-align: center; color: var(--suave); margin: 10px 0 18px; }
+    .busca { position: sticky; top: 0; z-index: 3; padding: 10px 0; background: #0d0a30; }
+    .busca input { width: 100%; padding: 10px 14px; font: 700 21px var(--corpo); color: var(--texto); background: #07051c; border: 4px solid var(--borda); border-radius: 0; }
+    .busca input:focus { outline: 0; border-color: var(--ciano); }
+    .indice { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 22px; }
+    .indice a { padding: 5px 10px; font-size: 17px; color: var(--texto); text-decoration: none; background: #231a63; border-left: 5px solid var(--c); }
+    .indice a:hover { background: #3b2d99; }
+    .man section { margin-bottom: 26px; scroll-margin-top: 76px; }
+    .man h2 { font-size: 14px; color: var(--c); padding-bottom: 8px; border-bottom: 4px solid var(--c); }
+    .man li { list-style: none; padding: 9px 4px; border-bottom: 2px solid #2a2060; }
+    .man li small { display: block; color: var(--suave); font-size: 15px; }
+    @media print { .busca, .indice { display: none; } html, body { background: #fff; color: #000; } .man h1, .man h2, .man > p, .man li small { color: #000; } .man section { break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <main class="man">
+    <h1>MANUAL DO ESQUADRÃO</h1>
+    <p>Para o parceiro do jogo em dupla e para quem quer estudar antes. Ouça a etapa, encontre a regra e dite a resposta.</p>
+    <div class="busca"><input id="q" type="search" placeholder="Buscar no manual" aria-label="Buscar no manual" autocomplete="off"></div>
+    <nav class="indice" id="indice"></nav>
+    <div id="lista"></div>
+    <p id="nada" hidden>Nada encontrado com esse termo.</p>
+  </main>
+  <script src="js/dados.js"></script>
+  <script>
+    (function () {
+      var cor = { folha: "#00e5ff", fiscal: "#ff6be3", contabil: "#22d37a" };
+      function esc(x) { return x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+      function limpo(x) { return x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+      document.getElementById("indice").innerHTML = BOMBAS.map(function (b) { return '<a href="#' + b.id + '" style="--c:' + cor[b.area] + '">' + esc(b.nome) + "</a>"; }).join("");
+      document.getElementById("lista").innerHTML = BOMBAS.map(function (b) {
+        return '<section id="' + b.id + '" style="--c:' + cor[b.area] + '"><h2>' + esc(b.nome) + "</h2><ul>" + b.etapas.map(function (e) {
+          var extra = e.t === "ordem" ? "Sequência: " + e.o.join(" → ") + ". " : e.t === "senha" ? "Caminho: " + e.c.join(" > ") + ". " : e.t === "chaves" ? e.v.join(". ") + ". " : "";
+          return "<li>" + esc(extra + e.e) + "<small>Ficha: " + esc(e.f) + "</small></li>";
+        }).join("") + "</ul></section>";
+      }).join("");
+      document.getElementById("q").addEventListener("input", function () {
+        var q = limpo(this.value.trim()), n = 0;
+        document.querySelectorAll("section").forEach(function (s) { var k = 0; s.querySelectorAll("li").forEach(function (l) { l.hidden = q && limpo(l.textContent).indexOf(q) < 0; if (!l.hidden) k++; }); s.hidden = !k; n += k; });
+        document.getElementById("nada").hidden = n > 0;
+      });
+      if (location.hash) { var a = document.getElementById(location.hash.slice(1)); if (a) a.scrollIntoView(); }
+    })();
+  </script>
+</body>
+</html>
